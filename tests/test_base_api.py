@@ -261,6 +261,25 @@ def test_set_submission_webhook(api):
 
 
 @responses.activate
+def test_add_model(api):
+    api.token = ("", "")
+    model_id = "2c6d63a4-013f-42d1-bbaf-bf35725d29f7"
+    data = {"data": {"addModel": {"id": model_id}}}
+    responses.add(responses.POST, base_api.API_TOURNAMENT_URL, json=data)
+    assert api.add_model("model_z") == model_id
+    body = json.loads(responses.calls[0].request.body)
+    assert body["variables"] == {"name": "model_z", "tournament": 0}
+
+
+@responses.activate
+def test_archive_model(api):
+    api.token = ("", "")
+    data = {"data": {"archiveModel": {"archived": True}}}
+    responses.add(responses.POST, base_api.API_TOURNAMENT_URL, json=data)
+    assert api.archive_model("2c6d63a4-013f-42d1-bbaf-bf35725d29f7")
+
+
+@responses.activate
 def test_submission_scores(api):
     api.tournament_id = 11
     data = {

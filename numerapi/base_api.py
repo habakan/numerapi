@@ -971,6 +971,61 @@ class Api:
         res = self.raw_query(query, arguments, authorization=True)
         return res["data"]["setSubmissionWebhook"] == "true"
 
+    def add_model(self, name: str, tournament: int | None = None) -> str:
+        """Create a new model slot on your account.
+
+        Args:
+            name (str): name of the new model
+            tournament (int): ID of the tournament (optional, defaults to
+                the tournament of this API client)
+
+        Returns:
+            str: UUID of the new model
+
+        Example:
+            >>> api = NumerAPI(secret_key="..", public_id="..")
+            >>> api.add_model("my_new_model")
+            '9b157d9b-ce61-4ab5-9413-413f13a0c0a6'
+        """
+        query = """
+          mutation($name: String!, $tournament: Int!) {
+            addModel(name: $name, tournament: $tournament) {
+              id
+            }
+          }
+        """
+        if tournament is None:
+            tournament = self.tournament_id
+        arguments = {"name": name, "tournament": tournament}
+        res = self.raw_query(query, arguments, authorization=True)
+        return res["data"]["addModel"]["id"]
+
+    def archive_model(self, model_id: str) -> bool:
+        """Archive a model slot on your account.
+
+        Args:
+            model_id (str): Target model UUID
+
+        Returns:
+            bool: whether the model is now archived
+
+        Example:
+            >>> api = NumerAPI(secret_key="..", public_id="..")
+            >>> model_id = api.get_models()["my_new_model"]
+            >>> api.archive_model(model_id)
+            True
+        """
+        query = """
+          mutation($modelId: ID!) {
+            archiveModel(modelId: $modelId) {
+              archived
+            }
+          }
+        """
+        arguments = {"modelId": model_id}
+        res = self.raw_query(query, arguments, authorization=True)
+        return res["data"]["archiveModel"]["archived"]
+
     def _upload_auth(
         self, endpoint: str, file_path: str, tournament: int, model_id: str
     ) -> Dict[str, str]:
