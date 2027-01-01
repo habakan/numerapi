@@ -782,10 +782,11 @@ def test_v3_stake_config(api):
     }}}
     responses.add(responses.POST, base_api.API_TOURNAMENT_URL, json=data)
 
-    result = api.v3_stake_config()
+    result = api.v3_stake_config(tournament=12)
 
     body = json.loads(responses.calls[0].request.body)
     assert "v3StakeConfig" in body["query"]
+    assert body["variables"]["tournamentId"] == 12
     assert result["authorizationSigner"] == "0xsigner"
 
 
@@ -796,14 +797,11 @@ def test_v3_stake_round(api):
         "closeTime": "1",
         "merkleRoot": "0xroot",
         "openTime": "0",
-        "payoutFactor": "0.5",
         "remainingBurn": "0",
         "remainingPayout": "2",
         "resolveTime": "2",
         "resolved": False,
         "roundId": "4321",
-        "stakeCap": "100",
-        "stakeThreshold": "10",
         "state": "open",
         "totalPayout": "2",
         "totalStaked": "50",
@@ -816,6 +814,7 @@ def test_v3_stake_round(api):
     body = json.loads(responses.calls[0].request.body)
     assert "v3StakeRound" in body["query"]
     assert body["variables"]["roundId"] == "4321"
+    assert body["variables"]["tournamentId"] == api.tournament_id
     assert result["roundId"] == "4321"
 
 

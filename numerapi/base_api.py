@@ -588,25 +588,35 @@ class Api:
         authorization["amount"] = authorization["maxAmount"]
         return authorization
 
-    def v3_stake_config(self) -> Dict:
+    def v3_stake_config(self, tournament: int | None = None) -> Dict:
         """Fetch staking v3 contract configuration.
+
+        Args:
+            tournament (int): ID of the tournament (optional, defaults to the
+                tournament of this API)
 
         Returns:
             dict: staking v3 configuration with the following fields:
 
                 * address (`str`)
+                * allocationStrategyFactoryAddress (`str`)
                 * authorizationSigner (`str`)
+                * chainId (`str`)
                 * nmrAddress (`str`)
                 * owner (`str`)
                 * paused (`bool`)
                 * pendingOwner (`str`)
                 * serviceWallet (`str`)
         """
+        if tournament is None:
+            tournament = self.tournament_id
         query = """
-          query {
-            v3StakeConfig {
+          query($tournamentId: Int!) {
+            v3StakeConfig(tournamentId: $tournamentId) {
               address
+              allocationStrategyFactoryAddress
               authorizationSigner
+              chainId
               nmrAddress
               owner
               paused
@@ -615,13 +625,20 @@ class Api:
             }
           }
         """
-        return self.raw_query(query, authorization=True)["data"]["v3StakeConfig"]
+        arguments = {"tournamentId": tournament}
+        return self.raw_query(query, arguments, authorization=True)["data"][
+            "v3StakeConfig"
+        ]
 
-    def v3_stake_round(self, round_id: int | str) -> Dict:
+    def v3_stake_round(
+        self, round_id: int | str, tournament: int | None = None
+    ) -> Dict:
         """Fetch staking v3 round status by round id.
 
         Args:
             round_id (int or str): round id
+            tournament (int): ID of the tournament (optional, defaults to the
+                tournament of this API)
 
         Returns:
             dict: staking v3 round data with the following fields:
@@ -629,33 +646,29 @@ class Api:
                 * closeTime (`str`)
                 * merkleRoot (`str`)
                 * openTime (`str`)
-                * payoutFactor (`str`)
                 * remainingBurn (`str`)
                 * remainingPayout (`str`)
                 * resolveTime (`str`)
                 * resolved (`bool`)
                 * roundId (`str`)
-                * stakeCap (`str`)
-                * stakeThreshold (`str`)
                 * state (`str`)
                 * totalPayout (`str`)
                 * totalStaked (`str`)
                 * tournamentId (`str`)
         """
+        if tournament is None:
+            tournament = self.tournament_id
         query = """
-          query($roundId: String!) {
-            v3StakeRound(roundId: $roundId) {
+          query($roundId: String!, $tournamentId: Int!) {
+            v3StakeRound(roundId: $roundId, tournamentId: $tournamentId) {
               closeTime
               merkleRoot
               openTime
-              payoutFactor
               remainingBurn
               remainingPayout
               resolveTime
               resolved
               roundId
-              stakeCap
-              stakeThreshold
               state
               totalPayout
               totalStaked
@@ -663,7 +676,7 @@ class Api:
             }
           }
         """
-        arguments = {"roundId": str(round_id)}
+        arguments = {"roundId": str(round_id), "tournamentId": tournament}
         return self.raw_query(query, arguments, authorization=True)["data"][
             "v3StakeRound"
         ]
