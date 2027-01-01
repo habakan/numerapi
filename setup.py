@@ -50,5 +50,6 @@ if __name__ == "__main__":
             "pandas>=1.1.0; python_version < '3.14'",
             "pandas>=2.3.3; python_version >= '3.14'",
         ],
+        extras_require={"onchain": ["pycryptodome"]},
         entry_points={"console_scripts": ["numerapi = numerapi.cli:cli"]},
     )

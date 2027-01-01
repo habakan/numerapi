@@ -296,6 +296,22 @@ def stake_increase(nmr, model_id, tournament=DEFAULT_TOURNAMENT):
 
 
 @cli.command()
+@click.option(
+    "--rpc-url",
+    envvar="ETH_RPC_URL",
+    required=True,
+    help="JSON-RPC endpoint. Read from ETH_RPC_URL if not given.",
+)
+@click.argument("wallet")
+@click.argument("model_ids", nargs=-1, required=True)
+@tournament_option
+def v3_stake_strategy(wallet, model_ids, rpc_url, tournament=DEFAULT_TOURNAMENT):
+    """Get the staking v3 settings and idle NMR of a wallet."""
+    api = _get_api(tournament)
+    click.echo(prettify(api.v3_stake_strategy(wallet, list(model_ids), rpc_url)))
+
+
+@cli.command()
 def version():
     """Installed numerapi version."""
     print(numerapi.__version__)

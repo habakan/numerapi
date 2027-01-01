@@ -842,3 +842,61 @@ def test_v3_stake_claim(api):
     assert body["variables"]["roundId"] == "4321"
     assert body["variables"]["modelId"] == "api-model-id"
     assert result["proof"] == ["0xproof"]
+
+
+def _mock_strategy_chain(strategy, chain_id=1):
+    """Answer v3StakeConfig and the JSON-RPC calls of v3_stake_strategy."""
+    config = {"chainId": "1", "allocationStrategyFactoryAddress": "0xfac"}
+    responses.add(responses.POST, base_api.API_TOURNAMENT_URL,
+                  json={"data": {"v3StakeConfig": config}})
+    words = {
+        "0x39ebf823": [strategy],
+        "0xab2f0e51": [35 * 10**17],
+        "0x685f4a31": [125 * 10**16, 1, 1],
+    }
+
+    def answer(request):
+        body = json.loads(request.body)
+        if body["method"] == "eth_chainId":
+            result = hex(chain_id)
+        else:
+            selector = body["params"][0]["data"][:10]
+            result = "0x" + "".join(f"{word:064x}" for word in words[selector])
+        return 200, {}, json.dumps({"jsonrpc": "2.0", "id": 1, "result": result})
+
+    responses.add_callback(responses.POST, "https://rpc", callback=answer)
+
+
+@responses.activate
+def test_v3_stake_strategy(api):
+    api.token = ("", "")
+    _mock_strategy_chain(strategy=0xabc)
+
+    result = api.v3_stake_strategy("0x1", ["model-id"], "https://rpc", tournament=12)
+
+    assert result == {
+        "address": "0x" + "abc".zfill(40),
+        "idleBalance": decimal.Decimal("3.5"),
+        "models": {"model-id": {
+            "perRoundStake": decimal.Decimal("1.25"),
+            "mode": "compound",
+            "enabled": True,
+        }},
+    }
+    data = json.loads(responses.calls[-1].request.body)["params"][0]["data"]
+    assert int(data[10:74], 16) == 12
+
+
+@responses.activate
+def test_v3_stake_strategy_without_strategy(api):
+    api.token = ("", "")
+    _mock_strategy_chain(strategy=0)
+    assert api.v3_stake_strategy("0x1", ["model-id"], "https://rpc") is None
+
+
+@responses.activate
+def test_v3_stake_strategy_rejects_wrong_chain(api):
+    api.token = ("", "")
+    _mock_strategy_chain(strategy=0xabc, chain_id=8453)
+    with pytest.raises(ValueError, match="expected 1"):
+        api.v3_stake_strategy("0x1", ["model-id"], "https://rpc")

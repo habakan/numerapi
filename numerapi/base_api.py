@@ -728,6 +728,103 @@ class Api:
             "v3StakeClaim"
         ]
 
+    def v3_stake_strategy(
+        self,
+        wallet: str,
+        model_ids: List[str],
+        rpc_url: str,
+        tournament: int | None = None,
+    ) -> Dict | None:
+        """Read the allocation strategy of a wallet from the blockchain.
+
+        The per-round stake settings and the idle NMR are only stored in the
+        strategy contract. This is read-only and doesn't need a private key.
+        Requires `pip install numerapi[onchain]`.
+
+        Args:
+            wallet (str): address of the wallet that owns the strategy
+            model_ids (list of str): model ids to read the settings of
+            rpc_url (str): JSON-RPC endpoint of the chain the contracts are on
+            tournament (int): ID of the tournament (optional, defaults to the
+                tournament of this API)
+
+        Returns:
+            dict or None: None if the wallet has no strategy, otherwise
+
+                * address (`str`) address of the strategy contract
+                * idleBalance (`decimal.Decimal`) NMR that isn't staked
+                * models (`dict`) model id to a dict with
+                    * perRoundStake (`decimal.Decimal`)
+                    * mode (`str`) `constant` or `compound`
+                    * enabled (`bool`)
+
+        Example:
+            >>> api = CryptoAPI(secret_key="..", public_id="..")
+            >>> api.v3_stake_strategy("0x..", ["model-id"], "https://..")
+            {'address': '0x..',
+             'idleBalance': Decimal('3.5'),
+             'models': {'model-id': {'perRoundStake': Decimal('1.25'),
+                                     'mode': 'constant',
+                                     'enabled': True}}}
+        """
+        try:
+            from Crypto.Hash import keccak
+        except ImportError as err:
+            raise ImportError(
+                "v3_stake_strategy needs pycryptodome: pip install numerapi[onchain]"
+            ) from err
+
+        if tournament is None:
+            tournament = self.tournament_id
+
+        def rpc(method: str, params: List) -> str:
+            payload = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+            response = requests.post(rpc_url, json=payload, timeout=30)
+            response.raise_for_status()
+            result = response.json()
+            if "error" in result:
+                raise ValueError(result["error"])
+            return result["result"]
+
+        def call(address: str, selector: str, *args: int) -> List[int]:
+            data = selector + "".join(f"{arg:064x}" for arg in args)
+            result = rpc("eth_call", [{"to": address, "data": data}, "latest"])[2:]
+            return [int(result[i : i + 64], 16) for i in range(0, len(result), 64)]
+
+        config = self.v3_stake_config(tournament)
+        chain_id = int(rpc("eth_chainId", []), 16)
+        if chain_id != int(config["chainId"]):
+            raise ValueError(
+                f"rpc_url is on chain {chain_id}, expected {config['chainId']}"
+            )
+
+        # strategies(address)
+        factory = config["allocationStrategyFactoryAddress"]
+        (strategy,) = call(factory, "0x39ebf823", int(wallet, 16))
+        if strategy == 0:
+            return None
+        address = f"0x{strategy:040x}"
+
+        # availableBalance()
+        (idle,) = call(address, "0xab2f0e51")
+        models = {}
+        for model_id in model_ids:
+            key = keccak.new(digest_bits=256, data=model_id.encode()).hexdigest()
+            # modelConfig(uint256,bytes32)
+            stake, mode, enabled = call(
+                address, "0x685f4a31", tournament, int(key, 16)
+            )
+            models[model_id] = {
+                "perRoundStake": decimal.Decimal(stake).scaleb(-18),
+                "mode": ("constant", "compound")[mode],
+                "enabled": bool(enabled),
+            }
+        return {
+            "address": address,
+            "idleBalance": decimal.Decimal(idle).scaleb(-18),
+            "models": models,
+        }
+
     def get_current_round(self, tournament: int | None = None) -> int | None:
         """Get number of the current active round.
 

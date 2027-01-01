@@ -1,3 +1,4 @@
+import decimal
 import importlib
 import importlib.metadata
 import os
@@ -136,3 +137,15 @@ def test_version_uses_numerapi_distribution_name(monkeypatch):
         assert numerapi.__version__ == "2.23.1"
 
     importlib.reload(numerapi)
+
+
+@patch('numerapi.CryptoAPI.v3_stake_strategy')
+def test_v3_stake_strategy(mocked):
+    mocked.return_value = {"idleBalance": decimal.Decimal("3.5")}
+    result = CliRunner().invoke(
+        cli.v3_stake_strategy,
+        ['0xwallet', 'model-a', 'model-b', '--tournament', '12'],
+        env={"ETH_RPC_URL": "https://rpc"})
+    assert result.exit_code == 0
+    mocked.assert_called_once_with('0xwallet', ['model-a', 'model-b'], 'https://rpc')
+    assert '"idleBalance": "3.5"' in result.output
